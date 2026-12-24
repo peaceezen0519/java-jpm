@@ -1,3 +1,5 @@
+> **This is a copy of [java-jpm](https://github.com/codejive/java-jpm) by Tako Schotanus.** Go there for updates, questions and issues.
+
 # jpm - Java Package Manager
 
 A simple command line tool to manage Maven dependencies for Java projects that are not using build systems like Maven
