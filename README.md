@@ -93,13 +93,52 @@ the `app.yml` file._
 
 ## Installation
 
-For now the simplest way to install `jpm` is to use [JBang](https://www.jbang.dev/download/):
+You need Java 11 or newer. Download the jar of this version and give it a short name (Linux and macOS):
 
 ```shell
-jbang app install jpm@codejive
+curl -L -o ~/jpm.jar https://github.com/peaceezen0519/java-jpm/releases/download/v0.7.0/jpm-0.7.0-cli.jar
+alias jpm='java -jar ~/jpm.jar'
+jpm --version
 ```
 
-But you can also simply download and unzip the [release package](https://github.com/codejive/java-jpm/releases/latest) and run the `bin/jpm` script.
+Add the `alias` line to `~/.zshrc` or `~/.bashrc` to keep it. On Windows, download the same jar and run it with `java -jar jpm-0.7.0-cli.jar`.
+
+The original version is available through [JBang](https://www.jbang.dev/download/) with `jbang app install jpm@codejive`, and from its [release page](https://github.com/codejive/java-jpm/releases/latest). It doesn't have the changes made in this copy.
+
+### Try it
+
+Save this as `Hello.java`:
+
+```java
+import com.github.lalyos.jfiglet.FigletFont;
+
+public class Hello {
+    public static void main(String[] args) throws Exception {
+        System.out.println(FigletFont.convertOneLine(args[0]));
+    }
+}
+```
+
+and this as `app.yml` in the same folder:
+
+```yaml
+actions:
+  run: "java -cp {{deps}} Hello.java"
+```
+
+Then install the library and run the program:
+
+```shell
+$ jpm install com.github.lalyos:jfiglet:0.0.9
+Artifacts new: 1, updated: 0, deleted: 0
+$ jpm do run -a "Hi Ann"
+> java -cp deps/jfiglet-0.0.9.jar Hello.java 'Hi Ann'
+  _   _ _      _
+ | | | (_)    / \   _ __  _ __
+ | |_| | |   / _ \ | '_ \| '_ \
+ |  _  | |  / ___ \| | | | | | |
+ |_| |_|_| /_/   \_\_| |_|_| |_|
+```
 
 ## Dependencies
 
@@ -157,6 +196,18 @@ Alias commands can accept additional arguments that will be passed through to th
 
 ```shell
 $ jpm run --verbose debug    # Passes '--verbose debug' to the run action
+```
+
+Arguments reach the program exactly as you typed them, also when they contain spaces or special characters:
+
+```shell
+$ jpm do run -a "Ann Lee"    # Passes one argument: Ann Lee
+```
+
+Actions can read input from the terminal, and `jpm` ends with the exit code of the action. That makes it possible to use `jpm` in scripts:
+
+```shell
+$ jpm test && jpm run        # Only runs if the tests passed
 ```
 
 ### Variable Substitution
@@ -264,7 +315,8 @@ Example:
 
 #### install (alias: i)
 
-Install artifacts and add them to app.yml dependencies.
+Install artifacts and add them to app.yml dependencies. If app.yml already has another version of an artifact, that version
+is replaced and the files that only the old version needed are removed.
 
 ```
 Usage: jpm install [-Lqv] [-a=<appInfoFile>] [-c=<cacheDir>] [-d=<directory>]
