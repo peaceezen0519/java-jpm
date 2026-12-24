@@ -326,7 +326,7 @@ public class Jpm {
         if (args != null && !args.isEmpty()) {
             command +=
                     args.stream()
-                            .map(ScriptUtils::quoteArgument)
+                            .map(ScriptUtils::literalArgument)
                             .collect(Collectors.joining(" ", " ", ""));
         }
 

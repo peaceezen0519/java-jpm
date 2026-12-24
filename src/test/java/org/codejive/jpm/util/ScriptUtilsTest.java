@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -264,5 +265,53 @@ class ScriptUtilsTest {
         String result = ScriptUtils.suggestSubstitutions(command);
         // Substitutions should not have treated spottless:apply as a classpath
         assertThat(result).isEqualTo("{./mvnw} spotless:apply package -DskipTests");
+    }
+
+    @Test
+    void testQuoteArgumentForSh() {
+        assertThat(ScriptUtils.quoteArgument("--name=a/b.txt", false)).isEqualTo("--name=a/b.txt");
+        assertThat(ScriptUtils.quoteArgument("a b", false)).isEqualTo("'a b'");
+        assertThat(ScriptUtils.quoteArgument("it's", false)).isEqualTo("'it'\\''s'");
+        assertThat(ScriptUtils.quoteArgument("", false)).isEqualTo("''");
+    }
+
+    @Test
+    void testQuoteArgumentForCmd() {
+        assertThat(ScriptUtils.quoteArgument("--name=a\\b.txt", true)).isEqualTo("--name=a\\b.txt");
+        assertThat(ScriptUtils.quoteArgument("a & b", true)).isEqualTo("\"a & b\"");
+        assertThat(ScriptUtils.quoteArgument("my dir\\", true)).isEqualTo("\"my dir\\\\\"");
+        assertThat(ScriptUtils.quoteArgument("100%", true)).isEqualTo("^\"100^%^\"");
+        assertThat(ScriptUtils.quoteArgument("a\"b", true)).isEqualTo("^\"a\\^\"b^\"");
+        assertThat(ScriptUtils.quoteArgument("", true)).isEqualTo("\"\"");
+    }
+
+    @Test
+    void testCommandWord() {
+        assertThat(ScriptUtils.commandWord("&&")).isEqualTo("&&");
+        assertThat(ScriptUtils.commandWord("@[-cp {{deps}}]")).isEqualTo("@[-cp {{deps}}]");
+        assertThat(ScriptUtils.commandWord("a b")).isEqualTo(ScriptUtils.literalArgument("a b"));
+    }
+
+    @Test
+    void testClosingBracketInArgsFile() {
+        List<String> contents = new ArrayList<>();
+        String result =
+                ScriptUtils.processCommand(
+                        "java @[-Dx=a[1{]} Main] b{]}",
+                        Collections.emptyList(),
+                        content -> {
+                            contents.add(content);
+                            return Paths.get("args.txt");
+                        });
+        assertThat(result).isEqualTo("java @args.txt b]");
+        assertThat(contents).containsExactly("-Dx=a[1] Main");
+    }
+
+    @Test
+    void testClosingBracketWithoutArgsFile() {
+        String result =
+                ScriptUtils.processCommand(
+                        "java @[-Dx=a[1{]} Main]", Collections.emptyList(), null);
+        assertThat(result).isEqualTo("java -Dx=a[1] Main");
     }
 }

@@ -25,6 +25,7 @@ import java.util.stream.Collectors;
 import org.codejive.jpm.config.UserConfig;
 import org.codejive.jpm.search.Search.Backends;
 import org.codejive.jpm.util.FileUtils;
+import org.codejive.jpm.util.ScriptUtils;
 import org.codejive.jpm.util.SyncResult;
 import org.codejive.jpm.util.Version;
 import org.jline.consoleui.elements.InputValue;
@@ -416,7 +417,13 @@ public class Main {
 
         @Override
         public Integer call() throws Exception {
-            String cmd = String.join(" ", command);
+            // A single word is a complete command, like "echo a && echo b"
+            String cmd =
+                    command.size() == 1
+                            ? command.get(0)
+                            : command.stream()
+                                    .map(ScriptUtils::commandWord)
+                                    .collect(Collectors.joining(" "));
             try {
                 return Jpm.builder()
                         .directory(depsMixin.getDirectory())

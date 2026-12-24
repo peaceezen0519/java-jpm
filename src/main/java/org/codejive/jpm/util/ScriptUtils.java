@@ -4,11 +4,13 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
@@ -18,6 +20,17 @@ import java.util.stream.Collectors;
 
 /** Utility class for executing scripts with path conversion and variable substitution. */
 public class ScriptUtils {
+    // Marks text that has to stay the way it is while the rest of the command is processed
+    private static final String LITERAL_START = "\u0001";
+    private static final String LITERAL_END = "\u0002";
+    private static final Pattern LITERAL =
+            Pattern.compile(LITERAL_START + "([\\w-]*)" + LITERAL_END);
+
+    private static final Pattern SAFE_FOR_SH = Pattern.compile("[\\w@%+=:,./-]+");
+    private static final Pattern SAFE_FOR_CMD = Pattern.compile("[\\w@+=:,./\\\\-]+");
+    private static final Pattern NEEDS_QUOTES = Pattern.compile("[\\s\"']");
+    private static final Pattern TOKEN =
+            Pattern.compile("\\{\\{deps}}|\\{[/:;~\\]]}|\\{[.~]/[^}]*}|@\\[");
 
     /**
      * Executes a script command with variable substitution and path conversion.
@@ -50,7 +63,7 @@ public class ScriptUtils {
             // Prepare the command for execution using a shell or cmd
             String[] commandTokens =
                     isWindows()
-                            ? new String[] {"cmd.exe", "/c", processedCommand}
+                            ? new String[] {"cmd.exe", "/s", "/c", quoteForCmd(processedCommand)}
                             : new String[] {"/bin/sh", "-c", processedCommand};
 
             ProcessBuilder pb = new ProcessBuilder(commandTokens);
@@ -62,8 +75,66 @@ public class ScriptUtils {
         }
     }
 
-    public static String quoteArgument(String arg) {
-        return arg;
+    // With /s cmd.exe removes the first and last quote and leaves the rest of the command alone
+    private static String quoteForCmd(String command) {
+        // A backslash before the last quote would make Java add another pair of quotes
+        return "\"" + command + (command.endsWith("\\") ? " " : "") + "\"";
+    }
+
+    /**
+     * Turns an argument into text that can be added to a command and that reaches the program
+     * exactly as it was given. Tokens and paths in the argument are not replaced.
+     *
+     * @param arg The argument
+     * @return Text to add to a command that will be passed to {@link #executeScript}
+     */
+    public static String literalArgument(String arg) {
+        byte[] quoted = quoteArgument(arg, isWindows()).getBytes(StandardCharsets.UTF_8);
+        return LITERAL_START
+                + Base64.getUrlEncoder().withoutPadding().encodeToString(quoted)
+                + LITERAL_END;
+    }
+
+    /**
+     * Prepares one of the words of a command that was passed to jpm as separate words. A word with
+     * spaces or quotes stays one word. Words that use tokens are left alone.
+     *
+     * @param word The word
+     * @return Text to add to a command that will be passed to {@link #executeScript}
+     */
+    public static String commandWord(String word) {
+        boolean needsQuotes = word.isEmpty() || NEEDS_QUOTES.matcher(word).find();
+        return needsQuotes && !TOKEN.matcher(word).find() ? literalArgument(word) : word;
+    }
+
+    private static String restoreLiterals(String command) {
+        return LITERAL.matcher(command)
+                .replaceAll(
+                        m ->
+                                Matcher.quoteReplacement(
+                                        new String(
+                                                Base64.getUrlDecoder().decode(m.group(1)),
+                                                StandardCharsets.UTF_8)));
+    }
+
+    static String quoteArgument(String arg, boolean windows) {
+        if (!windows) {
+            return SAFE_FOR_SH.matcher(arg).matches() ? arg : "'" + arg.replace("'", "'\\''") + "'";
+        }
+        if (SAFE_FOR_CMD.matcher(arg).matches()) {
+            return arg;
+        }
+        // Backslashes only need to be doubled when they are followed by a quote
+        String quoted =
+                "\""
+                        + arg.replaceAll("(\\\\*)\"", "$1$1\\\\\"").replaceAll("(\\\\+)$", "$1$1")
+                        + "\"";
+        if (arg.contains("\"") || arg.contains("%")) {
+            // cmd.exe has its own idea of where quotes end and replaces %NAME% inside them,
+            // so here every special character has to be escaped
+            quoted = quoted.replaceAll("[()%!^\"<>&|]", "^$0");
+        }
+        return quoted;
     }
 
     static String suggestSubstitutions(String command) {
@@ -258,9 +329,13 @@ public class ScriptUtils {
 
         // Now we go look for any @[ ... ] and write the contents to an args file
         // replacing the construct with an @ followed by the args file path
-        result = substituteArgsFiles(result, argsFileCreator);
+        Function<String, Path> creator =
+                argsFileCreator == null
+                        ? null
+                        : content -> argsFileCreator.apply(restoreLiterals(content));
+        result = substituteArgsFiles(result, creator);
 
-        return result;
+        return restoreLiterals(result);
     }
 
     private static String substituteDeps(String command, List<Path> classpath) {
@@ -321,7 +396,7 @@ public class ScriptUtils {
         StringBuilder sb = new StringBuilder();
         while (matcher.find()) {
             // Extract the contents inside @[ ... ]
-            String argsContent = matcher.group(1).trim();
+            String argsContent = matcher.group(1).trim().replace("\u0007", "]");
             if (argsFileCreator != null) {
                 // Write contents to a file and replace @[ ... ] with @<args-file-path>
                 String path = argsFileCreator.apply(argsContent).toString();
@@ -334,7 +409,7 @@ public class ScriptUtils {
         matcher.appendTail(sb);
         String result = sb.toString();
         // Now we put back any ] we might have had
-        result = result.replace("\u0007", "{]}");
+        result = result.replace("\u0007", "]");
         return result;
     }
 
