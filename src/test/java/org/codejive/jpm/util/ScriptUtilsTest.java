@@ -371,4 +371,37 @@ class ScriptUtilsTest {
         assertThat(ScriptUtils.suggestSubstitutions("curl https://example.com/x -o lib/x.jar"))
                 .isEqualTo("curl https://example.com/x -o {./lib/x.jar}");
     }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "java Main --out=target/x",
+                "java -Dtype=application/json Main",
+                "java Main \"--out=my dir/x\"",
+                "gcc -Ilib/include main.c",
+                "MODE=a/b env"
+            })
+    void testOptionsAreNotPaths(String command) {
+        assertThat(ScriptUtils.suggestSubstitutions(command)).isEqualTo(command);
+    }
+
+    @Test
+    void testPathsNextToAnOptionAreStillConverted() {
+        assertThat(ScriptUtils.suggestSubstitutions("javac --release=11 -d out/classes src/A.java"))
+                .isEqualTo("javac --release=11 -d {./out/classes} {./src/A.java}");
+    }
+
+    @Test
+    void testClassPathInAnOptionIsConverted() {
+        String command =
+                ScriptUtils.suggestSubstitutions("java --class-path={{deps}}:lib/x.jar Main");
+        String result =
+                ScriptUtils.processCommand(command, List.of(Paths.get("deps", "a.jar")), null);
+        String classpath =
+                String.join(
+                        File.pathSeparator,
+                        Paths.get(".", "deps", "a.jar").toString(),
+                        Paths.get("lib", "x.jar").toString());
+        assertThat(result).isEqualTo("java --class-path=" + classpath + " Main");
+    }
 }
