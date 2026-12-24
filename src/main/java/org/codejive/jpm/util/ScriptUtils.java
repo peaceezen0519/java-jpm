@@ -68,6 +68,8 @@ public class ScriptUtils {
 
             ProcessBuilder pb = new ProcessBuilder(commandTokens);
             pb.redirectErrorStream(true);
+            // Let the command read what the user types
+            pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
             Process p = pb.start();
             BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()));
             br.lines().forEach(System.out::println);
