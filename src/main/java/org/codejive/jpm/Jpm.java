@@ -180,8 +180,9 @@ public class Jpm {
     /**
      * Installs the given artifacts to the target directory while also registering them as
      * dependencies in the app.yml file in the current directory. If no artifacts are given, all
-     * dependencies in the app.yml file will be installed. NB: "installation" in this context
-     * basically means sync-copying the artifacts to the target directory.
+     * dependencies in the app.yml file will be installed. If another version of an artifact was
+     * already in the app.yml file it is replaced, and files that only the old version needed are
+     * removed from the target directory.
      *
      * @param artifactNames The artifacts to install.
      * @return An instance of {@link SyncResult} containing the statistics of the install operation.
@@ -196,8 +197,9 @@ public class Jpm {
     /**
      * Installs the given artifacts to the target directory while also registering them as
      * dependencies in the app.yml file in the current directory. If no artifacts are given, all
-     * dependencies in the app.yml file will be installed. NB: "installation" in this context
-     * basically means sync-copying the artifacts to the target directory.
+     * dependencies in the app.yml file will be installed. If another version of an artifact was
+     * already in the app.yml file it is replaced, and files that only the old version needed are
+     * removed from the target directory.
      *
      * @param artifactNames The artifacts to install.
      * @param extraRepos A map of additional repository names to URLs where artifacts can be found.
@@ -211,16 +213,78 @@ public class Jpm {
         String[] artifacts = getArtifacts(artifactNames, appInfo);
         Map<String, String> repos = getRepositories(extraRepos, appInfo);
         if (artifacts.length > 0) {
+            String[] oldDependencies = appInfo.getDependencyGAVs();
+            List<String> replaced = addDependencies(appInfo.dependencies(), artifactNames);
+            if (!replaced.isEmpty()) {
+                // Another version can change which versions the other dependencies need
+                artifacts = appInfo.getDependencyGAVs();
+            }
             List<Path> files = Resolver.create(artifacts, repos, cacheDir).resolvePaths();
             SyncResult stats = FileUtils.syncArtifacts(files, directory, noLinks, true);
+            if (!replaced.isEmpty()) {
+                Set<Path> oldFiles = new LinkedHashSet<>(resolveIfPossible(repos, oldDependencies));
+                for (String old : replaced) {
+                    oldFiles.addAll(resolveIfPossible(repos, old));
+                }
+                stats.deleted += FileUtils.deleteReplaced(oldFiles, files, directory);
+            }
             if (artifactNames.length > 0) {
-                appInfo.dependencies().addAll(Arrays.asList(artifactNames));
                 appInfo.repositories().putAll(repos);
                 writeAppInfo(appInfo);
             }
             return stats;
         } else {
             return new SyncResult();
+        }
+    }
+
+    /**
+     * Adds artifacts to a list of dependencies. An artifact that is already in the list with
+     * another version takes the place of that version.
+     *
+     * @return The dependencies that were replaced by another version
+     */
+    static List<String> addDependencies(List<String> dependencies, String[] artifactNames) {
+        List<String> replaced = new ArrayList<>();
+        for (String name : artifactNames) {
+            int position = -1;
+            for (int i = 0; i < dependencies.size(); i++) {
+                String dependency = dependencies.get(i);
+                if (withoutVersion(dependency).equals(withoutVersion(name))) {
+                    if (!dependency.equals(name)) {
+                        replaced.add(dependency);
+                    }
+                    if (position < 0) {
+                        position = i;
+                        dependencies.set(i, name);
+                    } else {
+                        dependencies.remove(i--);
+                    }
+                }
+            }
+            if (position < 0) {
+                dependencies.add(name);
+            }
+        }
+        return replaced;
+    }
+
+    // Artifacts look like <group>:<artifact>[:<extension>[:<classifier>]]:<version>
+    private static List<String> withoutVersion(String artifactName) {
+        List<String> parts = new ArrayList<>(Arrays.asList(artifactName.split(":")));
+        parts.remove(parts.size() - 1);
+        if (parts.size() == 2) {
+            parts.add("jar");
+        }
+        return parts;
+    }
+
+    private List<Path> resolveIfPossible(Map<String, String> repos, String... artifactNames) {
+        try {
+            return Resolver.create(artifactNames, repos, cacheDir).resolvePaths();
+        } catch (DependencyResolutionException | IllegalArgumentException e) {
+            // An old version that can't be found anymore shouldn't stop the new one
+            return Collections.emptyList();
         }
     }
 

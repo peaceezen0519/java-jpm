@@ -315,7 +315,8 @@ public class Main {
             aliases = {"i"},
             description =
                     "This adds the given artifacts to the list of dependencies available in the app.yml file. "
-                            + "It then behaves just like 'copy --sync' and copies all artifacts in that list and all their dependencies to the target directory while at the same time removing any artifacts that are no longer needed (ie the ones that are not mentioned in the app.yml file). "
+                            + "It then behaves just like 'copy' and copies the artifacts and all their dependencies to the target directory. "
+                            + "If the app.yml file already has another version of an artifact, that version is replaced and the files that only the old version needed are removed from the target directory. "
                             + "If no artifacts are passed the app.yml file will be left untouched and only the existing dependencies in the file will be copied.\n\n"
                             + "Example:\n  jpm install org.apache.httpcomponents:httpclient:4.5.14\n")
     static class Install implements Callable<Integer> {
