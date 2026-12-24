@@ -17,6 +17,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Tests for ScriptUtils class, focusing on command processing and variable substitution. */
 class ScriptUtilsTest {
@@ -349,5 +351,24 @@ class ScriptUtilsTest {
             program.close();
             copier.join();
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "curl https://example.com/x",
+                "curl \"https://example.com/x?a=1&b=2\"",
+                "java Main --url=https://example.com/x",
+                "java Main jdbc:h2:tcp://localhost/db",
+                "java Main file:///tmp/x"
+            })
+    void testWebAddressesAreNotPaths(String command) {
+        assertThat(ScriptUtils.suggestSubstitutions(command)).isEqualTo(command);
+    }
+
+    @Test
+    void testPathsNextToAWebAddressAreStillConverted() {
+        assertThat(ScriptUtils.suggestSubstitutions("curl https://example.com/x -o lib/x.jar"))
+                .isEqualTo("curl https://example.com/x -o {./lib/x.jar}");
     }
 }
