@@ -396,7 +396,7 @@ public class ScriptUtils {
         StringBuilder sb = new StringBuilder();
         while (matcher.find()) {
             // Extract the contents inside @[ ... ]
-            String argsContent = matcher.group(1).trim();
+            String argsContent = matcher.group(1).trim().replace("\u0007", "]");
             if (argsFileCreator != null) {
                 // Write contents to a file and replace @[ ... ] with @<args-file-path>
                 String path = argsFileCreator.apply(argsContent).toString();
@@ -409,7 +409,7 @@ public class ScriptUtils {
         matcher.appendTail(sb);
         String result = sb.toString();
         // Now we put back any ] we might have had
-        result = result.replace("\u0007", "{]}");
+        result = result.replace("\u0007", "]");
         return result;
     }
 

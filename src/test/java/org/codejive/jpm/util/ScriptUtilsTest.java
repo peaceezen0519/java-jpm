@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -289,5 +290,28 @@ class ScriptUtilsTest {
         assertThat(ScriptUtils.commandWord("&&")).isEqualTo("&&");
         assertThat(ScriptUtils.commandWord("@[-cp {{deps}}]")).isEqualTo("@[-cp {{deps}}]");
         assertThat(ScriptUtils.commandWord("a b")).isEqualTo(ScriptUtils.literalArgument("a b"));
+    }
+
+    @Test
+    void testClosingBracketInArgsFile() {
+        List<String> contents = new ArrayList<>();
+        String result =
+                ScriptUtils.processCommand(
+                        "java @[-Dx=a[1{]} Main] b{]}",
+                        Collections.emptyList(),
+                        content -> {
+                            contents.add(content);
+                            return Paths.get("args.txt");
+                        });
+        assertThat(result).isEqualTo("java @args.txt b]");
+        assertThat(contents).containsExactly("-Dx=a[1] Main");
+    }
+
+    @Test
+    void testClosingBracketWithoutArgsFile() {
+        String result =
+                ScriptUtils.processCommand(
+                        "java @[-Dx=a[1{]} Main]", Collections.emptyList(), null);
+        assertThat(result).isEqualTo("java -Dx=a[1] Main");
     }
 }
