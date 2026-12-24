@@ -2,13 +2,20 @@ package org.codejive.jpm.util;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
+import java.io.PrintStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 /** Tests for ScriptUtils class, focusing on command processing and variable substitution. */
@@ -313,5 +320,34 @@ class ScriptUtilsTest {
                 ScriptUtils.processCommand(
                         "java @[-Dx=a[1{]} Main]", Collections.emptyList(), null);
         assertThat(result).isEqualTo("java -Dx=a[1] Main");
+    }
+
+    @Test
+    void testOutputIsShownBeforeTheLineEnds() throws Exception {
+        PipedInputStream in = new PipedInputStream();
+        PipedOutputStream program = new PipedOutputStream(in);
+        ByteArrayOutputStream shown = new ByteArrayOutputStream();
+        Thread copier =
+                new Thread(
+                        () -> {
+                            try {
+                                ScriptUtils.copyOutput(in, new PrintStream(shown));
+                            } catch (IOException e) {
+                                throw new UncheckedIOException(e);
+                            }
+                        });
+        copier.start();
+        try {
+            program.write("Name? ".getBytes());
+            program.flush();
+            long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (shown.size() == 0 && System.nanoTime() < end) {
+                Thread.sleep(20);
+            }
+            assertThat(shown.toString()).isEqualTo("Name? ");
+        } finally {
+            program.close();
+            copier.join();
+        }
     }
 }

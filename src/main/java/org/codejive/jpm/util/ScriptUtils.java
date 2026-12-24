@@ -1,9 +1,11 @@
 package org.codejive.jpm.util;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.PrintStream;
+import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -71,9 +73,19 @@ public class ScriptUtils {
             // Let the command read what the user types
             pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
             Process p = pb.start();
-            BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()));
-            br.lines().forEach(System.out::println);
+            copyOutput(p.getInputStream(), System.out);
             return p.waitFor();
+        }
+    }
+
+    // Shows output as soon as it's there, also when a line isn't complete yet, like a question
+    static void copyOutput(InputStream in, PrintStream out) throws IOException {
+        Reader reader = new InputStreamReader(in);
+        char[] buffer = new char[8192];
+        int length;
+        while ((length = reader.read(buffer)) >= 0) {
+            out.print(new String(buffer, 0, length));
+            out.flush();
         }
     }
 
