@@ -847,11 +847,12 @@ public class Main {
     }
 
     /**
-     * Main entry point for the jpm command line tool.
+     * Main entry point for the jpm command line tool. Ends the program with the exit code of the
+     * command.
      *
      * @param args The command line arguments.
      */
     public static void main(String... args) {
-        getCommandLine().execute(args);
+        System.exit(getCommandLine().execute(args));
     }
 }
