@@ -216,7 +216,7 @@ public class Jpm {
             if (artifactNames.length > 0) {
                 appInfo.dependencies().addAll(Arrays.asList(artifactNames));
                 appInfo.repositories().putAll(repos);
-                AppInfo.write(appInfo);
+                writeAppInfo(appInfo);
             }
             return stats;
         } else {
@@ -384,5 +384,13 @@ public class Jpm {
 
     private AppInfo readAppInfo() throws IOException {
         return (appFile != null) ? AppInfo.read(appFile) : AppInfo.read();
+    }
+
+    private void writeAppInfo(AppInfo appInfo) throws IOException {
+        if (appFile != null) {
+            AppInfo.write(appInfo, appFile);
+        } else {
+            AppInfo.write(appInfo);
+        }
     }
 }
