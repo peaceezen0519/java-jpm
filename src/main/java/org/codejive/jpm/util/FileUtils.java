@@ -7,6 +7,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -73,6 +74,36 @@ public class FileUtils {
         }
 
         return stats;
+    }
+
+    /**
+     * Deletes the files of artifacts that were replaced by other versions. Files that don't have
+     * the size of the old artifact are kept, because they must have come from somewhere else.
+     *
+     * @param oldArtifacts the artifacts that were needed before
+     * @param artifacts the artifacts that are needed now
+     * @param directory target directory
+     * @return The number of files that were deleted
+     * @throws IOException if an error occurred while deleting a file
+     */
+    public static int deleteReplaced(
+            Collection<Path> oldArtifacts, Collection<Path> artifacts, Path directory)
+            throws IOException {
+        Set<Path> needed = new HashSet<>();
+        for (Path artifact : artifacts) {
+            needed.add(artifact.getFileName());
+        }
+        int deleted = 0;
+        for (Path artifact : oldArtifacts) {
+            Path target = directory.resolve(artifact.getFileName().toString());
+            if (!needed.contains(artifact.getFileName())
+                    && Files.isRegularFile(target)
+                    && Files.size(target) == Files.size(artifact)) {
+                Files.delete(target);
+                deleted++;
+            }
+        }
+        return deleted;
     }
 
     private static void copyDependency(Path artifact, Path directory, boolean noLinks)
