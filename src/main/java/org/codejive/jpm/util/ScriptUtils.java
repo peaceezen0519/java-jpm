@@ -30,6 +30,8 @@ public class ScriptUtils {
 
     private static final Pattern SAFE_FOR_SH = Pattern.compile("[\\w@%+=:,./-]+");
     private static final Pattern SAFE_FOR_CMD = Pattern.compile("[\\w@+=:,./\\\\-]+");
+    // Options like --out=lib/x and variables like MODE=a/b, possibly with quotes around them
+    private static final Pattern OPTION = Pattern.compile("^[\"']?(-|[\\w.-]+=)");
     private static final Pattern NEEDS_QUOTES = Pattern.compile("[\\s\"']");
     private static final Pattern TOKEN =
             Pattern.compile("\\{\\{deps}}|\\{[/:;~\\]]}|\\{[.~]/[^}]*}|@\\[");
@@ -203,6 +205,10 @@ public class ScriptUtils {
                 // A web address looks like a relative path, but isn't one
                 continue;
             }
+            if (OPTION.matcher(w).find()) {
+                command.words.set(i, suggestOptionSubstitution(w));
+                continue;
+            }
             String neww = suggestClassPathSubstitution(w);
             if (neww == null) {
                 neww = suggestPathSubstitution(w);
@@ -252,6 +258,18 @@ public class ScriptUtils {
                 || name.equals("javap")
                 || name.equals("jdeps")
                 || name.equals("jmod");
+    }
+
+    // The value of an option can be anything, like in -Dtype=application/json, so it's only
+    // changed when it is certain to be a class path
+    private static String suggestOptionSubstitution(String option) {
+        int valueStart = option.indexOf('=') + 1;
+        String value = option.substring(valueStart);
+        if (valueStart == 0 || !value.contains("{{deps}}")) {
+            return option;
+        }
+        String classpath = suggestClassPathSubstitution(value);
+        return classpath == null ? option : option.substring(0, valueStart) + classpath;
     }
 
     private static String suggestPathSubstitution(String path) {
