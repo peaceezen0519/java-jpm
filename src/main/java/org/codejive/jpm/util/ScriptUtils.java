@@ -199,6 +199,10 @@ public class ScriptUtils {
 
         for (int i = 0; i < command.words.size(); i++) {
             String w = command.words.get(i);
+            if (w.contains("://")) {
+                // A web address looks like a relative path, but isn't one
+                continue;
+            }
             String neww = suggestClassPathSubstitution(w);
             if (neww == null) {
                 neww = suggestPathSubstitution(w);
